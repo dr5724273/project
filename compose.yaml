@@ -1,0 +1,15 @@
+services:
+  api:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      CLOUDRESCUE_VIEWER_TOKEN: ${CLOUDRESCUE_VIEWER_TOKEN:-}
+      CLOUDRESCUE_ENGINEER_TOKEN: ${CLOUDRESCUE_ENGINEER_TOKEN:-}
+      CLOUDRESCUE_ADMIN_TOKEN: ${CLOUDRESCUE_ADMIN_TOKEN:-}
+    volumes: [ledger:/data]
+  console:
+    image: nginx:stable-alpine
+    ports: ["127.0.0.1:8080:80"]
+    volumes: ["./public:/usr/share/nginx/html:ro"]
+volumes:
+  ledger: {}
