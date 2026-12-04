@@ -1,0 +1,97 @@
+{
+  "terraform": {
+    "required_version": ">= 1.10",
+    "required_providers": {
+      "aws": {
+        "source": "hashicorp/aws",
+        "version": "~> 5.90"
+      },
+      "archive": {
+        "source": "hashicorp/archive",
+        "version": "~> 2.7"
+      }
+    },
+    "backend": {
+      "s3": {}
+    }
+  },
+  "provider": {
+    "aws": {
+      "region": "${var.region}",
+      "default_tags": {
+        "tags": {
+          "Project": "CloudRescue",
+          "CloudRescueDemo": "true"
+        }
+      }
+    }
+  },
+  "variable": {
+    "region": {
+      "type": "string",
+      "default": "us-east-1"
+    },
+    "profile": {
+      "type": "string",
+      "default": "off",
+      "validation": {
+        "condition": "${contains([\"off\",\"minimal\",\"production\"],var.profile)}",
+        "error_message": "Choose off, minimal or production."
+      }
+    },
+    "email": {
+      "type": "string",
+      "default": ""
+    },
+    "budget_usd": {
+      "type": "number",
+      "default": 5
+    },
+    "certificate_arn": {
+      "type": "string",
+      "default": ""
+    },
+    "allowed_cidr": {
+      "type": "string",
+      "default": ""
+    },
+    "per_az_nat": {
+      "type": "bool",
+      "default": false
+    },
+    "pitr": {
+      "type": "bool",
+      "default": false
+    },
+    "copy_vault_arn": {
+      "type": "string",
+      "default": ""
+    }
+  },
+  "module": {
+    "control": {
+      "source": "./modules/control",
+      "count": "${var.profile==\"off\"?0:1}",
+      "email": "${var.email}",
+      "budget_usd": "${var.budget_usd}",
+      "pitr": "${var.pitr}",
+      "copy_vault_arn": "${var.copy_vault_arn}",
+      "cluster": "${var.profile==\"production\"?module.workload[0].cluster:\"\"}"
+    },
+    "workload": {
+      "source": "./modules/workload",
+      "count": "${var.profile==\"production\"?1:0}",
+      "certificate_arn": "${var.certificate_arn}",
+      "allowed_cidr": "${var.allowed_cidr}",
+      "per_az_nat": "${var.per_az_nat}"
+    }
+  },
+  "output": {
+    "control": {
+      "value": "${try(module.control[0].operator_config,{})}"
+    },
+    "health_url": {
+      "value": "${try(module.workload[0].health_url,\"\")}"
+    }
+  }
+}

@@ -33,3 +33,11 @@ jobs:
             public/evidence.json
             docs/dashboard.png
           retention-days: 1
+      - name: Smoke test public Git-backed console
+        if: github.event_name == 'push'
+        env:
+          REVISION: ${{ github.sha }}
+        run: |
+          root="https://rawcdn.githack.com/dr5724273/project/$REVISION/public"
+          curl --retry 4 --retry-all-errors --fail --silent --show-error "$root/heartbeat.json" | python -c "import json,sys; assert json.load(sys.stdin)['service']=='cloudrescue'"
+          curl --retry 4 --retry-all-errors --fail --silent --show-error "$root/index.html" | python -c "import sys; assert 'Operations overview' in sys.stdin.read()"

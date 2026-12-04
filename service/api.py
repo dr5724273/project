@@ -97,3 +97,21 @@ def metrics(metric: str, resource: str=Query(min_length=1,max_length=256), hours
 @app.get("/aws/{view}")
 def aws_view(view: Literal["inventory","ecs","security","cost","alarms","logs"],user=Depends(role)):
     return getattr(observer(),view)()
+
+from service.backup import BackupRequest, RestoreRequest, backup, restore, jobs
+
+@app.get("/backup/history")
+def backup_history(user=Depends(role)):
+    return jobs(observer().session)
+
+@app.post("/backup/requests")
+def backup_request(body: BackupRequest,user=Depends(role)):
+    if user=="VIEWER":
+        raise HTTPException(403,"Engineer or admin role required")
+    return backup(observer().session,body)
+
+@app.post("/backup/restores")
+def restore_request(body: RestoreRequest,user=Depends(role)):
+    if user!="ADMIN":
+        raise HTTPException(403,"Admin role required")
+    return restore(observer().session,body)

@@ -1,0 +1,35 @@
+name: CloudRescue infrastructure checks
+on:
+  push:
+    branches: [cloudrescue]
+    paths: ['infra/**', 'Dockerfile', 'requirements.txt', '.github/workflows/infrastructure.yml']
+  pull_request:
+    branches: [cloudrescue]
+permissions:
+  contents: read
+jobs:
+  validate:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=infra init -backend=false -input=false
+      - run: terraform -chdir=infra validate
+  scan:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t cloudrescue:ci .
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: cloudrescue:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.txt

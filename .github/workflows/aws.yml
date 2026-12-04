@@ -1,0 +1,70 @@
+name: Approved AWS deployment
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Deployment profile
+        type: choice
+        options: [minimal, production]
+        required: true
+      apply:
+        description: Provision billable AWS resources after reviewing the estimate
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: cloudrescue-aws
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    environment: aws-plan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE }}
+          aws-region: ${{ vars.REGION }}
+      - name: Inspect proposed changes
+        env:
+          STATE_BUCKET: ${{ vars.STATE_BUCKET }}
+          AWS_REGION: ${{ vars.REGION }}
+          TF_VAR_profile: ${{ inputs.profile }}
+          TF_VAR_region: ${{ vars.REGION }}
+          TF_VAR_email: ${{ secrets.BUDGET_EMAIL }}
+          TF_VAR_certificate_arn: ${{ vars.CERT_ARN }}
+          TF_VAR_allowed_cidr: ${{ vars.ALLOWED_CIDR }}
+        run: |
+          terraform -chdir=infra init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="region=$AWS_REGION" -backend-config="key=cloudrescue/terraform.tfstate" -backend-config=use_lockfile=true
+          terraform -chdir=infra plan -input=false -out=deploy.tfplan
+      - name: Save reviewed plan to the private state bucket
+        if: inputs.apply
+        env:
+          STATE_BUCKET: ${{ vars.STATE_BUCKET }}
+        run: |
+          aws s3 cp infra/deploy.tfplan "s3://$STATE_BUCKET/cloudrescue/plans/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tfplan" --sse AES256
+          aws s3 cp infra/cloudrescue-handler.zip "s3://$STATE_BUCKET/cloudrescue/plans/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip" --sse AES256
+  deploy:
+    if: inputs.apply
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE }}
+          aws-region: ${{ vars.REGION }}
+      - env:
+          STATE_BUCKET: ${{ vars.STATE_BUCKET }}
+          AWS_REGION: ${{ vars.REGION }}
+        run: |
+          terraform -chdir=infra init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="region=$AWS_REGION" -backend-config="key=cloudrescue/terraform.tfstate" -backend-config=use_lockfile=true
+          aws s3 cp "s3://$STATE_BUCKET/cloudrescue/plans/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tfplan" infra/deploy.tfplan
+          aws s3 cp "s3://$STATE_BUCKET/cloudrescue/plans/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip" infra/cloudrescue-handler.zip
+          terraform -chdir=infra apply -input=false deploy.tfplan
+          aws lambda get-function-configuration --function-name cloudrescue-incidents --query State --output text | grep -x Active

@@ -1,0 +1,321 @@
+{
+  "variable": {
+    "email": {
+      "type": "string",
+      "validation": {
+        "condition": "${can(regex(\"^[^@ ]+@[^@ ]+[.][^@ ]+$\",var.email))}",
+        "error_message": "A budget notification email is required."
+      }
+    },
+    "budget_usd": {
+      "type": "number"
+    },
+    "pitr": {
+      "type": "bool"
+    },
+    "copy_vault_arn": {
+      "type": "string"
+    },
+    "cluster": {
+      "type": "string"
+    }
+  },
+  "data": {
+    "archive_file": {
+      "handler": {
+        "type": "zip",
+        "source_file": "${path.module}/../../handler.py",
+        "output_path": "${path.root}/cloudrescue-handler.zip"
+      }
+    },
+    "aws_kms_alias": {
+      "sns": {
+        "name": "alias/aws/sns"
+      }
+    },
+    "aws_region": {
+      "current": {}
+    }
+  },
+  "resource": {
+    "aws_s3_bucket": {
+      "evidence": {
+        "bucket_prefix": "cloudrescue-evidence-"
+      }
+    },
+    "aws_s3_bucket_public_access_block": {
+      "evidence": {
+        "bucket": "${aws_s3_bucket.evidence.id}",
+        "block_public_acls": true,
+        "block_public_policy": true,
+        "ignore_public_acls": true,
+        "restrict_public_buckets": true
+      }
+    },
+    "aws_s3_bucket_versioning": {
+      "evidence": {
+        "bucket": "${aws_s3_bucket.evidence.id}",
+        "versioning_configuration": {
+          "status": "Enabled"
+        }
+      }
+    },
+    "aws_s3_bucket_server_side_encryption_configuration": {
+      "evidence": {
+        "bucket": "${aws_s3_bucket.evidence.id}",
+        "rule": {
+          "apply_server_side_encryption_by_default": {
+            "sse_algorithm": "AES256"
+          }
+        }
+      }
+    },
+    "aws_s3_bucket_lifecycle_configuration": {
+      "evidence": {
+        "bucket": "${aws_s3_bucket.evidence.id}",
+        "rule": {
+          "id": "expired-versions",
+          "status": "Enabled",
+          "filter": {},
+          "noncurrent_version_expiration": {
+            "noncurrent_days": 30
+          }
+        }
+      }
+    },
+    "aws_s3_bucket_policy": {
+      "tls": {
+        "bucket": "${aws_s3_bucket.evidence.id}",
+        "policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"RequireTLS\",\n      \"Effect\": \"Deny\",\n      \"Principal\": \"*\",\n      \"Action\": \"s3:*\",\n      \"Resource\": [\n        \"${aws_s3_bucket.evidence.arn}\",\n        \"${aws_s3_bucket.evidence.arn}/*\"\n      ],\n      \"Condition\": {\n        \"Bool\": {\n          \"aws:SecureTransport\": \"false\"\n        }\n      }\n    }\n  ]\n}\n"
+      }
+    },
+    "aws_dynamodb_table": {
+      "ledger": {
+        "name": "cloudrescue-incidents",
+        "billing_mode": "PAY_PER_REQUEST",
+        "hash_key": "id",
+        "attribute": {
+          "name": "id",
+          "type": "S"
+        },
+        "ttl": {
+          "attribute_name": "expires",
+          "enabled": true
+        },
+        "point_in_time_recovery": {
+          "enabled": "${var.pitr}"
+        }
+      }
+    },
+    "aws_sns_topic": {
+      "alarm": {
+        "name": "cloudrescue-alerts",
+        "kms_master_key_id": "alias/aws/sns"
+      }
+    },
+    "aws_sns_topic_subscription": {
+      "email": {
+        "topic_arn": "${aws_sns_topic.alarm.arn}",
+        "protocol": "email",
+        "endpoint": "${var.email}"
+      }
+    },
+    "aws_budgets_budget": {
+      "monthly": {
+        "name": "CloudRescue-account-monthly",
+        "budget_type": "COST",
+        "limit_amount": "${tostring(var.budget_usd)}",
+        "limit_unit": "USD",
+        "time_unit": "MONTHLY",
+        "notification": [
+          {
+            "comparison_operator": "GREATER_THAN",
+            "threshold": 80,
+            "threshold_type": "PERCENTAGE",
+            "notification_type": "ACTUAL",
+            "subscriber_email_addresses": [
+              "${var.email}"
+            ]
+          },
+          {
+            "comparison_operator": "GREATER_THAN",
+            "threshold": 100,
+            "threshold_type": "PERCENTAGE",
+            "notification_type": "ACTUAL",
+            "subscriber_email_addresses": [
+              "${var.email}"
+            ]
+          }
+        ]
+      }
+    },
+    "aws_cloudwatch_log_group": {
+      "lambda": {
+        "name": "/aws/lambda/cloudrescue-incidents",
+        "retention_in_days": 7
+      }
+    },
+    "aws_iam_role": {
+      "lambda": {
+        "name_prefix": "cloudrescue-events-",
+        "assume_role_policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Service\": \"lambda.amazonaws.com\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    }\n  ]\n}\n"
+      },
+      "backup": {
+        "name_prefix": "cloudrescue-backup-",
+        "assume_role_policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Service\": \"backup.amazonaws.com\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    }\n  ]\n}\n"
+      }
+    },
+    "aws_iam_role_policy": {
+      "lambda": {
+        "role": "${aws_iam_role.lambda.id}",
+        "policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"dynamodb:GetItem\",\n        \"dynamodb:PutItem\",\n        \"dynamodb:UpdateItem\"\n      ],\n      \"Resource\": \"${aws_dynamodb_table.ledger.arn}\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"sns:Publish\"\n      ],\n      \"Resource\": \"${aws_sns_topic.alarm.arn}\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"logs:CreateLogStream\",\n        \"logs:PutLogEvents\"\n      ],\n      \"Resource\": \"${aws_cloudwatch_log_group.lambda.arn}:*\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"kms:GenerateDataKey*\",\n        \"kms:Decrypt\"\n      ],\n      \"Resource\": \"${data.aws_kms_alias.sns.target_key_arn}\",\n      \"Condition\": {\n        \"StringEquals\": {\n          \"kms:ViaService\": \"sns.${data.aws_region.current.name}.amazonaws.com\"\n        }\n      }\n    }\n  ]\n}\n"
+      }
+    },
+    "aws_lambda_function": {
+      "events": {
+        "function_name": "cloudrescue-incidents",
+        "role": "${aws_iam_role.lambda.arn}",
+        "runtime": "python3.13",
+        "handler": "handler.handler",
+        "filename": "${data.archive_file.handler.output_path}",
+        "source_code_hash": "${data.archive_file.handler.output_base64sha256}",
+        "timeout": 15,
+        "environment": {
+          "variables": {
+            "LEDGER": "${aws_dynamodb_table.ledger.name}",
+            "TOPIC": "${aws_sns_topic.alarm.arn}",
+            "CLUSTER": "${var.cluster}"
+          }
+        },
+        "depends_on": [
+          "aws_iam_role_policy.lambda"
+        ]
+      }
+    },
+    "aws_cloudwatch_event_rule": {
+      "alarms": {
+        "name": "cloudrescue-alarms",
+        "event_pattern": "{\n  \"source\": [\n    \"aws.cloudwatch\"\n  ],\n  \"detail-type\": [\n    \"CloudWatch Alarm State Change\"\n  ],\n  \"detail\": {\n    \"alarmName\": [\n      {\n        \"prefix\": \"cloudrescue-\"\n      }\n    ]\n  }\n}\n"
+      },
+      "tasks": {
+        "name": "cloudrescue-tasks",
+        "event_pattern": "{\n  \"source\": [\n    \"aws.ecs\"\n  ],\n  \"detail-type\": [\n    \"ECS Task State Change\"\n  ],\n  \"detail\": {\n    \"lastStatus\": [\n      \"STOPPED\"\n    ],\n    \"group\": [\n      \"service:cloudrescue-demo\"\n    ]\n  }\n}\n"
+      }
+    },
+    "aws_cloudwatch_event_target": {
+      "alarms": {
+        "rule": "${aws_cloudwatch_event_rule.alarms.name}",
+        "arn": "${aws_lambda_function.events.arn}",
+        "retry_policy": {
+          "maximum_event_age_in_seconds": 3600,
+          "maximum_retry_attempts": 2
+        }
+      },
+      "tasks": {
+        "rule": "${aws_cloudwatch_event_rule.tasks.name}",
+        "arn": "${aws_lambda_function.events.arn}",
+        "retry_policy": {
+          "maximum_event_age_in_seconds": 3600,
+          "maximum_retry_attempts": 2
+        }
+      }
+    },
+    "aws_lambda_permission": {
+      "alarms": {
+        "statement_id": "Allowalarms",
+        "action": "lambda:InvokeFunction",
+        "function_name": "${aws_lambda_function.events.function_name}",
+        "principal": "events.amazonaws.com",
+        "source_arn": "${aws_cloudwatch_event_rule.alarms.arn}"
+      },
+      "tasks": {
+        "statement_id": "Allowtasks",
+        "action": "lambda:InvokeFunction",
+        "function_name": "${aws_lambda_function.events.function_name}",
+        "principal": "events.amazonaws.com",
+        "source_arn": "${aws_cloudwatch_event_rule.tasks.arn}"
+      }
+    },
+    "aws_backup_vault": {
+      "demo": {
+        "name": "cloudrescue-demo"
+      }
+    },
+    "aws_iam_role_policy_attachment": {
+      "backup": {
+        "role": "${aws_iam_role.backup.name}",
+        "policy_arn": "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup"
+      },
+      "restores": {
+        "role": "${aws_iam_role.backup.name}",
+        "policy_arn": "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores"
+      }
+    },
+    "aws_backup_plan": {
+      "local": {
+        "count": "${var.copy_vault_arn==\"\"?1:0}",
+        "name": "cloudrescue-daily",
+        "rule": {
+          "rule_name": "daily-ebs",
+          "target_vault_name": "${aws_backup_vault.demo.name}",
+          "schedule": "cron(0 4 * * ? *)",
+          "lifecycle": {
+            "delete_after": 7
+          },
+          "recovery_point_tags": {
+            "CloudRescueDemo": "true"
+          }
+        }
+      },
+      "copied": {
+        "count": "${var.copy_vault_arn!=\"\"?1:0}",
+        "name": "cloudrescue-daily-copy",
+        "rule": {
+          "rule_name": "daily-ebs",
+          "target_vault_name": "${aws_backup_vault.demo.name}",
+          "schedule": "cron(0 4 * * ? *)",
+          "lifecycle": {
+            "delete_after": 7
+          },
+          "recovery_point_tags": {
+            "CloudRescueDemo": "true"
+          },
+          "copy_action": {
+            "destination_vault_arn": "${var.copy_vault_arn}",
+            "lifecycle": {
+              "delete_after": 7
+            }
+          }
+        }
+      }
+    },
+    "aws_backup_selection": {
+      "demo": {
+        "name": "cloudrescue-tagged-volumes",
+        "plan_id": "${one(concat(aws_backup_plan.local[*].id,aws_backup_plan.copied[*].id))}",
+        "iam_role_arn": "${aws_iam_role.backup.arn}",
+        "resources": [
+          "arn:aws:ec2:*:*:volume/*"
+        ],
+        "condition": {
+          "string_equals": {
+            "key": "aws:ResourceTag/CloudRescueDemo",
+            "value": "true"
+          }
+        }
+      }
+    }
+  },
+  "output": {
+    "operator_config": {
+      "value": {
+        "BACKUP_BUCKET": "${aws_s3_bucket.evidence.id}",
+        "BACKUP_VAULT": "${aws_backup_vault.demo.name}",
+        "BACKUP_ROLE": "${aws_iam_role.backup.arn}",
+        "INCIDENT_TABLE": "${aws_dynamodb_table.ledger.name}",
+        "CLOUDRESCUE_LOG_GROUP": "/aws/lambda/cloudrescue-incidents",
+        "DEMO_CLUSTER": "${var.cluster}"
+      }
+    }
+  }
+}
