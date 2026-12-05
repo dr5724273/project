@@ -14,12 +14,13 @@ def task(seed):
 
 
 def measure():
-    workers=min(2,os.cpu_count() or 1)
+    queue=list(range(16))
+    workers=min(2,os.cpu_count() or 1) if len(queue)>8 else 1
     records=[]
     for replicas in sorted({1,workers}):
         before=time.perf_counter()
         with ProcessPoolExecutor(max_workers=replicas) as pool:
-            results=list(pool.map(task,range(16)))
+            results=list(pool.map(task,queue))
         wall=time.perf_counter()-before
         records.append({"workers":replicas,"requests":len(results),"wall_seconds":wall,
                         "throughput_per_second":len(results)/wall,

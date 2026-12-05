@@ -37,6 +37,17 @@ class Observer:
         return {"metric":metric,"resource":resource,"period_seconds":300,
                 "points":sorted(data["Datapoints"],key=lambda d:d["Timestamp"])}
 
+    def error_rate(self, resource, hours):
+        end=datetime.now(timezone.utc)
+        args={"Namespace":"AWS/ApplicationELB","Dimensions":[{"Name":"LoadBalancer","Value":resource}],
+              "StartTime":end-timedelta(hours=hours),"EndTime":end,"Period":300,"Statistics":["Sum"]}
+        client=self.session.client("cloudwatch")
+        def samples(name):
+            return {p["Timestamp"]:p["Sum"] for p in client.get_metric_statistics(MetricName=name,**args)["Datapoints"]}
+        traffic,failures=samples("RequestCount"),samples("HTTPCode_Target_5XX_Count")
+        return {"metric":"Target 5xx percentage","resource":resource,"period_seconds":300,
+                "points":[{"Timestamp":t,"Average":round(100*failures.get(t,0)/n,3),"Unit":"Percent"} for t,n in sorted(traffic.items()) if n>0]}
+
     def inventory(self):
         ec2 = self.session.client("ec2")
         instances = [i for page in ec2.get_paginator("describe_instances").paginate(Filters=[TAG])

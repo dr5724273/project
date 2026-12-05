@@ -56,3 +56,10 @@ For AWS, choose an encrypted `CloudRescueDemo=true` volume. As an engineer send 
 - For an empty incident table, check the region, monitored resource names, EventBridge targets, Lambda log group and SNS subscription confirmation. For restore access failures verify the vault, KMS permissions, service role and restricted PassRole.
 - A 401 on the private UI generally means a missing or revoked token. A 403 means the operation needs a higher role. A browser CORS failure on a public upstream can be checked against the provider's own status page.
 - On Windows verify Docker Desktop is running Linux containers. A port conflict can be fixed by changing only the host port in Compose. Bind the private API to loopback.
+
+
+## Reconciliation policy
+
+The production profile samples the tagged ECS service every five minutes. It records the first degraded observation and the observation at which the desired count is healthy. This time includes the sampling interval. A revision guard prevents two observations from reserving the same action. The default is observation-only. Setting TF_VAR_repair_enabled=true in a reviewed AWS plan authorizes the role to restore the service floor to two tasks when it was lowered. The controller reserves at most two attempts in an incident and waits ten minutes between requests. After thirty minutes of degradation it escalates through SNS. Keep it disabled during planned maintenance. Startup and recovery notifications are at least once; compare incident IDs when correlating events.
+
+For managed bootstrap secrets set CLOUDRESCUE_SECRET_ARN to an existing AWS Secrets Manager secret with a JSON object keyed by VIEWER, ENGINEER and ADMIN. Grant GetSecretValue only for that secret and KMS decrypt if needed. The API caches the response for at most 60 seconds. The free deployment uses local bootstrap tokens and creates no Secrets Manager secret.

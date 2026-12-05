@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Literal
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from service.aws_observer import METRICS, Observer
 from service.store import execute, history
 from service import access
+from service.secrets import bootstrap_tokens
 from fastapi.staticfiles import StaticFiles
 
 app=FastAPI(title="CloudRescue operator API",version="1.0")
@@ -41,11 +43,14 @@ async def limit(request: Request, call_next):
     return response
 
 
-def role(request: Request, authorization: str=Header(default="")):
-    candidate=authorization.removeprefix("Bearer ")
-    if authorization.startswith("Bearer ") and candidate:
+bearer=HTTPBearer(auto_error=False)
+
+def role(request: Request, credentials: HTTPAuthorizationCredentials | None=Depends(bearer)):
+    candidate=credentials.credentials if credentials else ""
+    if candidate:
+        configured=bootstrap_tokens(boto3.Session)
         for level in ("VIEWER","ENGINEER","ADMIN"):
-            token=os.environ.get("CLOUDRESCUE_"+level+"_TOKEN","")
+            token=configured.get(level,"")
             if token and hmac.compare_digest(token.encode(),candidate.encode()):
                 request.state.actor="bootstrap-"+level.lower()
                 return level
@@ -99,6 +104,8 @@ async def aws_error(request,exc):
 @app.get("/aws/metrics/{metric}")
 def metrics(metric: str, resource: str=Query(min_length=1,max_length=256), hours: int=Query(6,ge=1,le=24),
             service: str|None=None,user=Depends(role)):
+    if metric=="alb_error_rate":
+        return observer().error_rate(resource,hours)
     if metric not in METRICS:
         raise HTTPException(404,"Unknown metric")
     return observer().metric(metric,resource,hours,service)

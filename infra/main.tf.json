@@ -67,6 +67,10 @@
     "copy_vault_arn": {
       "type": "string",
       "default": ""
+    },
+    "repair_enabled": {
+      "type": "bool",
+      "default": false
     }
   },
   "module": {
@@ -77,7 +81,9 @@
       "budget_usd": "${var.budget_usd}",
       "pitr": "${var.pitr}",
       "copy_vault_arn": "${var.copy_vault_arn}",
-      "cluster": "${var.profile==\"production\"?module.workload[0].cluster:\"\"}"
+      "cluster": "${var.profile==\"production\"?module.workload[0].cluster:\"\"}",
+      "monitor_ecs": "${var.profile==\"production\"}",
+      "repair_enabled": "${var.repair_enabled}"
     },
     "workload": {
       "source": "./modules/workload",

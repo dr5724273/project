@@ -18,6 +18,12 @@
     },
     "cluster": {
       "type": "string"
+    },
+    "monitor_ecs": {
+      "type": "bool"
+    },
+    "repair_enabled": {
+      "type": "bool"
     }
   },
   "data": {
@@ -34,6 +40,9 @@
       }
     },
     "aws_region": {
+      "current": {}
+    },
+    "aws_caller_identity": {
       "current": {}
     }
   },
@@ -169,6 +178,16 @@
       "lambda": {
         "role": "${aws_iam_role.lambda.id}",
         "policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"dynamodb:GetItem\",\n        \"dynamodb:PutItem\",\n        \"dynamodb:UpdateItem\"\n      ],\n      \"Resource\": \"${aws_dynamodb_table.ledger.arn}\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"sns:Publish\"\n      ],\n      \"Resource\": \"${aws_sns_topic.alarm.arn}\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"logs:CreateLogStream\",\n        \"logs:PutLogEvents\"\n      ],\n      \"Resource\": \"${aws_cloudwatch_log_group.lambda.arn}:*\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"kms:GenerateDataKey*\",\n        \"kms:Decrypt\"\n      ],\n      \"Resource\": \"${data.aws_kms_alias.sns.target_key_arn}\",\n      \"Condition\": {\n        \"StringEquals\": {\n          \"kms:ViaService\": \"sns.${data.aws_region.current.name}.amazonaws.com\"\n        }\n      }\n    }\n  ]\n}\n"
+      },
+      "observe_service": {
+        "count": "${var.monitor_ecs?1:0}",
+        "role": "${aws_iam_role.lambda.id}",
+        "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"ecs:DescribeServices\", \"Resource\": \"arn:aws:ecs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:service/cloudrescue-demo/cloudrescue-demo\"}]}"
+      },
+      "reconcile_service": {
+        "count": "${var.monitor_ecs && var.repair_enabled?1:0}",
+        "role": "${aws_iam_role.lambda.id}",
+        "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"ecs:UpdateService\", \"Resource\": \"arn:aws:ecs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:service/cloudrescue-demo/cloudrescue-demo\", \"Condition\": {\"StringEquals\": {\"aws:ResourceTag/CloudRescueDemo\": \"true\", \"aws:ResourceTag/Project\": \"CloudRescue\"}}}]}"
       }
     },
     "aws_lambda_function": {
@@ -184,7 +203,8 @@
           "variables": {
             "LEDGER": "${aws_dynamodb_table.ledger.name}",
             "TOPIC": "${aws_sns_topic.alarm.arn}",
-            "CLUSTER": "${var.cluster}"
+            "CLUSTER": "${var.cluster}",
+            "REPAIR_ENABLED": "${tostring(var.repair_enabled)}"
           }
         },
         "depends_on": [
@@ -200,6 +220,11 @@
       "tasks": {
         "name": "cloudrescue-tasks",
         "event_pattern": "{\n  \"source\": [\n    \"aws.ecs\"\n  ],\n  \"detail-type\": [\n    \"ECS Task State Change\"\n  ],\n  \"detail\": {\n    \"lastStatus\": [\n      \"STOPPED\"\n    ],\n    \"group\": [\n      \"service:cloudrescue-demo\"\n    ]\n  }\n}\n"
+      },
+      "reconcile": {
+        "count": "${var.monitor_ecs?1:0}",
+        "name": "cloudrescue-ecs-reconciliation",
+        "schedule_expression": "rate(5 minutes)"
       }
     },
     "aws_cloudwatch_event_target": {
@@ -218,6 +243,16 @@
           "maximum_event_age_in_seconds": 3600,
           "maximum_retry_attempts": 2
         }
+      },
+      "reconcile": {
+        "count": "${var.monitor_ecs?1:0}",
+        "rule": "${aws_cloudwatch_event_rule.reconcile[0].name}",
+        "arn": "${aws_lambda_function.events.arn}",
+        "input": "{\"source\":\"cloudrescue.scheduler\"}",
+        "retry_policy": {
+          "maximum_event_age_in_seconds": 600,
+          "maximum_retry_attempts": 2
+        }
       }
     },
     "aws_lambda_permission": {
@@ -234,6 +269,14 @@
         "function_name": "${aws_lambda_function.events.function_name}",
         "principal": "events.amazonaws.com",
         "source_arn": "${aws_cloudwatch_event_rule.tasks.arn}"
+      },
+      "reconcile": {
+        "count": "${var.monitor_ecs?1:0}",
+        "statement_id": "AllowEcsReconciliation",
+        "action": "lambda:InvokeFunction",
+        "function_name": "${aws_lambda_function.events.function_name}",
+        "principal": "events.amazonaws.com",
+        "source_arn": "${aws_cloudwatch_event_rule.reconcile[0].arn}"
       }
     },
     "aws_backup_vault": {

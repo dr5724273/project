@@ -16,12 +16,20 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       - run: terraform -chdir=infra init -backend=false -input=false
       - run: terraform -chdir=infra validate
+      - run: terraform -chdir=infra test -filter=tests/off.tftest.hcl
   scan:
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t cloudrescue:ci .
+      - name: Smoke test the operator container
+        run: |
+          docker run -d --name cloudrescue-smoke -p 127.0.0.1:8010:8000 cloudrescue:ci
+          trap 'docker rm -f cloudrescue-smoke >/dev/null' EXIT
+          curl --retry 10 --retry-delay 1 --retry-connrefused --fail -sS http://127.0.0.1:8010/health | python -c "import json,sys; assert json.load(sys.stdin)['status']=='ok'"
+          curl -fsS http://127.0.0.1:8010/operator/ | python -c "import sys; assert 'Operator console' in sys.stdin.read()"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/users)" = 401
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: cloudrescue:ci

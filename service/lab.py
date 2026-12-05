@@ -100,14 +100,21 @@ def run(kind,dry=False):
             detected=time.perf_counter()
             mark("Detected failed HTTP health check")
             for attempt in range(1,4):
+                try:
+                    if kind=="process":
+                        url=launch(folder,data,children)
+                    else:
+                        restore(snapshot,sha,data)
+                    sample=probe(url)
+                    if sample["ok"]:
+                        break
+                except (OSError,RuntimeError,TimeoutError) as exc:
+                    mark("Transient recovery failure: "+type(exc).__name__)
                 if kind=="process":
-                    url=launch(folder,data,children)
-                else:
-                    restore(snapshot,sha,data)
-                sample=probe(url)
-                if sample["ok"]:
-                    break
+                    stop(children[-1])
                 time.sleep(.05*attempt)
+            else:
+                raise RuntimeError("Recovery exhausted three attempts")
             expected=2 if kind=="process" else 1
             if sample.get("revision")!=expected:
                 raise RuntimeError("Recovery verification failed")
