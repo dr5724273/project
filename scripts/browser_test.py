@@ -1,4 +1,5 @@
 """Exercise the public console through Chromium and save a real screenshot."""
+import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -10,7 +11,7 @@ with ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,direct
     Thread(target=http.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as pw:
-            browser=pw.chromium.launch()
+            browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
             page=browser.new_page(viewport={"width":1440,"height":980})
             page.goto("http://127.0.0.1:"+str(http.server_port)+"/")
             page.wait_for_function("document.getElementById('health').textContent === 'Healthy'")

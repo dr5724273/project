@@ -71,19 +71,11 @@
     },
     "aws_route_table": {
       "public": {
-        "vpc_id": "${aws_vpc.demo.id}",
-        "route": {
-          "cidr_block": "0.0.0.0/0",
-          "gateway_id": "${aws_internet_gateway.demo.id}"
-        }
+        "vpc_id": "${aws_vpc.demo.id}"
       },
       "private": {
         "count": 2,
-        "vpc_id": "${aws_vpc.demo.id}",
-        "route": {
-          "cidr_block": "0.0.0.0/0",
-          "nat_gateway_id": "${aws_nat_gateway.egress[var.per_az_nat?count.index:0].id}"
-        }
+        "vpc_id": "${aws_vpc.demo.id}"
       }
     },
     "aws_route_table_association": {
@@ -386,6 +378,19 @@
           "LoadBalancer": "${aws_lb.demo.arn_suffix}",
           "TargetGroup": "${aws_lb_target_group.demo.arn_suffix}"
         }
+      }
+    },
+    "aws_route": {
+      "public": {
+        "gateway_id": "${aws_internet_gateway.demo.id}",
+        "destination_cidr_block": "0.0.0.0/0",
+        "route_table_id": "${aws_route_table.public.id}"
+      },
+      "private": {
+        "nat_gateway_id": "${aws_nat_gateway.egress[var.per_az_nat?count.index:0].id}",
+        "destination_cidr_block": "0.0.0.0/0",
+        "route_table_id": "${aws_route_table.private[count.index].id}",
+        "count": 2
       }
     }
   },

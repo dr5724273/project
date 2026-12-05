@@ -1,1 +1,121 @@
-{"captured":null,"mode":"Awaiting measured drills","runs":[]}
+{
+  "captured": "2026-12-04T16:19:26.563+00:00",
+  "provenance": "https://github.com/dr5724273/project/actions/runs/47374574942",
+  "mode": "GitHub-hosted Python laboratory",
+  "runs": [
+    {
+      "kind": "process",
+      "status": "recovered",
+      "started": "2026-12-04T16:19:26.316+00:00",
+      "finished": "2026-12-04T16:19:26.449+00:00",
+      "attempts": 1,
+      "detection_ms": 3.337,
+      "recovery_ms": 62.432,
+      "downtime_ms": 65.77,
+      "lost_revisions": 0,
+      "rpo_ms": 0,
+      "baseline_ms": [
+        0.638,
+        0.449,
+        0.4,
+        0.371,
+        0.347
+      ],
+      "after_ms": 0.556,
+      "snapshot_sha256": "71225b18f3213364bf8a97dbc8baf75dff9e8872df34bfcc130c02b8bd67dae8",
+      "events": [
+        {
+          "at": "2026-12-04T16:19:26.383+00:00",
+          "ms": 66.183,
+          "message": "Saved and hashed revision 1"
+        },
+        {
+          "at": "2026-12-04T16:19:26.387+00:00",
+          "ms": 70.042,
+          "message": "Detected failed HTTP health check"
+        },
+        {
+          "at": "2026-12-04T16:19:26.449+00:00",
+          "ms": 132.475,
+          "message": "Verified restored revision 2"
+        }
+      ]
+    },
+    {
+      "kind": "http",
+      "status": "recovered",
+      "started": "2026-12-04T16:19:26.455+00:00",
+      "finished": "2026-12-04T16:19:26.507+00:00",
+      "attempts": 1,
+      "detection_ms": 0.735,
+      "recovery_ms": 0.871,
+      "downtime_ms": 1.606,
+      "lost_revisions": 1,
+      "rpo_ms": 0.123,
+      "baseline_ms": [
+        0.594,
+        0.528,
+        0.473,
+        0.433,
+        0.402
+      ],
+      "after_ms": 0.532,
+      "snapshot_sha256": "71225b18f3213364bf8a97dbc8baf75dff9e8872df34bfcc130c02b8bd67dae8",
+      "events": [
+        {
+          "at": "2026-12-04T16:19:26.505+00:00",
+          "ms": 49.573,
+          "message": "Saved and hashed revision 1"
+        },
+        {
+          "at": "2026-12-04T16:19:26.506+00:00",
+          "ms": 50.868,
+          "message": "Detected failed HTTP health check"
+        },
+        {
+          "at": "2026-12-04T16:19:26.507+00:00",
+          "ms": 51.738,
+          "message": "Verified restored revision 1"
+        }
+      ]
+    },
+    {
+      "kind": "restore",
+      "status": "recovered",
+      "started": "2026-12-04T16:19:26.513+00:00",
+      "finished": "2026-12-04T16:19:26.563+00:00",
+      "attempts": 1,
+      "detection_ms": 0.582,
+      "recovery_ms": 0.499,
+      "downtime_ms": 1.081,
+      "lost_revisions": 1,
+      "rpo_ms": 0.117,
+      "baseline_ms": [
+        0.438,
+        0.355,
+        0.327,
+        0.33,
+        0.314
+      ],
+      "after_ms": 0.375,
+      "snapshot_sha256": "71225b18f3213364bf8a97dbc8baf75dff9e8872df34bfcc130c02b8bd67dae8",
+      "events": [
+        {
+          "at": "2026-12-04T16:19:26.561+00:00",
+          "ms": 48.529,
+          "message": "Saved and hashed revision 1"
+        },
+        {
+          "at": "2026-12-04T16:19:26.562+00:00",
+          "ms": 49.588,
+          "message": "Detected failed HTTP health check"
+        },
+        {
+          "at": "2026-12-04T16:19:26.563+00:00",
+          "ms": 50.084,
+          "message": "Verified restored revision 1"
+        }
+      ]
+    }
+  ]
+}
