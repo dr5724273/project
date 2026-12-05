@@ -26,8 +26,9 @@ jobs:
       - name: Smoke test the operator container
         run: |
           docker run -d --name cloudrescue-smoke -p 127.0.0.1:8010:8000 cloudrescue:ci
-          trap 'docker rm -f cloudrescue-smoke >/dev/null' EXIT
-          curl --retry 10 --retry-delay 1 --retry-connrefused --fail -sS http://127.0.0.1:8010/health | python -c "import json,sys; assert json.load(sys.stdin)['status']=='ok'"
+          trap 'rc=$?; if [ "$rc" -ne 0 ]; then docker logs cloudrescue-smoke; fi; docker rm -f cloudrescue-smoke >/dev/null' EXIT
+          curl --retry 15 --retry-delay 1 --retry-all-errors --fail -sS --output "$RUNNER_TEMP/health.json" http://127.0.0.1:8010/health
+          python -c "import json,sys; assert json.load(sys.stdin)['status']=='ok'" < "$RUNNER_TEMP/health.json"
           curl -fsS http://127.0.0.1:8010/operator/ | python -c "import sys; assert 'Operator console' in sys.stdin.read()"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/users)" = 401
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
