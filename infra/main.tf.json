@@ -41,7 +41,8 @@
     },
     "email": {
       "type": "string",
-      "default": ""
+      "default": "",
+      "sensitive": true
     },
     "budget_usd": {
       "type": "number",
@@ -92,6 +93,9 @@
     },
     "health_url": {
       "value": "${try(module.workload[0].health_url,\"\")}"
+    },
+    "target_group_arn": {
+      "value": "${try(module.workload[0].target_group_arn,\"\")}"
     }
   }
 }

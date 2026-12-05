@@ -2,7 +2,7 @@ name: CloudRescue infrastructure checks
 on:
   push:
     branches: [cloudrescue]
-    paths: ['infra/**', 'Dockerfile', 'requirements.txt', '.github/workflows/infrastructure.yml']
+    paths: ['infra/**', 'Dockerfile', 'service/**', 'requirements.txt', '.github/workflows/infrastructure.yml']
   pull_request:
     branches: [cloudrescue]
 permissions:

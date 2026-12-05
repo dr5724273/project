@@ -1,6 +1,7 @@
 """Private local operator API. Bind only to loopback unless a TLS gateway is present."""
 import hmac
 import os
+import sqlite3
 import threading
 import time
 from collections import deque
@@ -13,6 +14,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from service.aws_observer import METRICS, Observer
 from service.store import execute, history
+from service import access
+from fastapi.staticfiles import StaticFiles
 
 app=FastAPI(title="CloudRescue operator API",version="1.0")
 db=Path(os.environ.get("DATA_DIR","cr-data"))/"lab.db"
@@ -33,16 +36,23 @@ async def limit(request: Request, call_next):
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["Cache-Control"]="no-store"
     response.headers["X-Frame-Options"]="DENY"
+    if request.method in {"POST","DELETE"} or response.status_code in {401,403}:
+        access.record(db.parent/"access.db",getattr(request.state,"actor","anonymous"),request.method,request.url.path,response.status_code)
     return response
 
 
-def role(authorization: str=Header(default="")):
+def role(request: Request, authorization: str=Header(default="")):
     candidate=authorization.removeprefix("Bearer ")
     if authorization.startswith("Bearer ") and candidate:
         for level in ("VIEWER","ENGINEER","ADMIN"):
             token=os.environ.get("CLOUDRESCUE_"+level+"_TOKEN","")
             if token and hmac.compare_digest(token.encode(),candidate.encode()):
+                request.state.actor="bootstrap-"+level.lower()
                 return level
+        found=access.identify(db.parent/"access.db",candidate)
+        if found:
+            request.state.actor,level=found
+            return level
     raise HTTPException(401,"Valid operator bearer token required")
 
 
@@ -95,7 +105,7 @@ def metrics(metric: str, resource: str=Query(min_length=1,max_length=256), hours
 
 
 @app.get("/aws/{view}")
-def aws_view(view: Literal["inventory","ecs","security","cost","alarms","logs"],user=Depends(role)):
+def aws_view(view: Literal["inventory","ecs","security","cost","alarms","logs","budgets","incidents","recommendations","notifications","load_balancer"],user=Depends(role)):
     return getattr(observer(),view)()
 
 from service.backup import BackupRequest, RestoreRequest, backup, restore, jobs
@@ -115,3 +125,51 @@ def restore_request(body: RestoreRequest,user=Depends(role)):
     if user!="ADMIN":
         raise HTTPException(403,"Admin role required")
     return restore(observer().session,body)
+
+class NewUser(BaseModel):
+    name: str=Field(pattern=r"^[a-zA-Z0-9_-]{3,50}$")
+    role: Literal["VIEWER","ENGINEER","ADMIN"]
+
+
+def admin(level):
+    if level!="ADMIN":
+        raise HTTPException(403,"Admin role required")
+
+
+@app.get("/users")
+def users(level=Depends(role)):
+    admin(level)
+    return access.operators(db.parent/"access.db")
+
+
+@app.post("/users",status_code=201)
+def issue_user(body:NewUser,level=Depends(role)):
+    admin(level)
+    try:
+        return access.register(db.parent/"access.db",body.name,body.role)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(409,"Operator name already in use") from exc
+
+
+@app.delete("/users/{name}")
+def revoke_user(name:str,level=Depends(role)):
+    admin(level)
+    if not access.deactivate(db.parent/"access.db",name):
+        raise HTTPException(404,"Active named operator not found")
+    return {"name":name,"active":False}
+
+
+@app.get("/audit")
+def audit(level=Depends(role)):
+    admin(level)
+    return access.recent(db.parent/"access.db")
+
+
+@app.get("/settings")
+def settings(level=Depends(role)):
+    return {"role":level,"aws_enabled":os.getenv("CLOUDRESCUE_AWS")=="enabled",
+            "region":os.getenv("AWS_DEFAULT_REGION"),"drill_cooldown_seconds":10,
+            "backup_retention_days":int(os.getenv("BACKUP_RETENTION_DAYS","7"))}
+
+
+app.mount("/operator",StaticFiles(directory=Path(__file__).with_name("operator"),html=True),name="operator")

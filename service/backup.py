@@ -1,8 +1,6 @@
 """Native AWS Backup jobs. Restores create a separate volume for manual inspection."""
 import os
-import re
 from fastapi import HTTPException
-from typing import Literal
 from pydantic import BaseModel,Field
 from service.aws_observer import TAG
 
@@ -60,5 +58,8 @@ def restore(session,request):
 def jobs(session):
     vault,_=scope()
     api=session.client("backup")
-    return {"backup_jobs":api.list_backup_jobs(ByBackupVaultName=vault,MaxResults=100)["BackupJobs"],
-            "recovery_points":api.list_recovery_points_by_backup_vault(BackupVaultName=vault,MaxResults=100)["RecoveryPoints"]}
+    points=api.list_recovery_points_by_backup_vault(BackupVaultName=vault,MaxResults=100)["RecoveryPoints"]
+    known={p["RecoveryPointArn"] for p in points}
+    restores=[r for r in api.list_restore_jobs(ByResourceType="EBS",MaxResults=100)["RestoreJobs"] if r.get("RecoveryPointArn") in known]
+    return {"restore_jobs":restores,"backup_jobs":api.list_backup_jobs(ByBackupVaultName=vault,MaxResults=100)["BackupJobs"],
+            "recovery_points":points}

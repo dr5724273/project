@@ -45,3 +45,27 @@ $("period").onchange=schedule;try{document.body.classList.toggle("light",localSt
 $("theme").onclick=()=>{const l=document.body.classList.toggle("light");try{localStorage.setItem("cr-theme",l?"light":"dark");}catch{}};
 function nav(){for(const a of document.querySelectorAll("nav a"))a.classList.toggle("active",a.hash===(location.hash||"#overview"));}
 addEventListener("hashchange",nav);nav();schedule();check();provider();history();
+
+async function pipeline(){
+  try{
+    let runs;
+    try{
+      const r=await fetch("./api/monitor",{signal:AbortSignal.timeout(6500)});
+      if(r.ok && r.headers.get("content-type")?.includes("application/json")){
+        const report=await r.json();runs=report.workflow_runs;
+        if(report.github_status)$("provider").textContent=report.github_status+" · Checked "+new Date(report.observed_at).toLocaleTimeString();
+      }
+    }catch{}
+    if(!Array.isArray(runs)){
+      const r=await fetch("https://api.github.com/repos/dr5724273/project/actions/runs?branch=cloudrescue&per_page=5",{signal:AbortSignal.timeout(6000)});
+      if(!r.ok)throw Error();
+      runs=(await r.json()).workflow_runs.map(r=>({...r,url:r.html_url}));
+    }
+    const target=$("ci-runs");target.replaceChildren();
+    for(const r of runs){const row=el("div",""),link=el("a",r.name);
+      if(typeof r.url==="string"&&r.url.startsWith("https://github.com/dr5724273/project/actions/runs/"))link.href=r.url;
+      row.append(link,document.createTextNode(" · "+(r.conclusion||r.status)));target.append(row);}
+    $("ci-status").textContent="Latest "+runs.length+" runs on the cloudrescue branch.";
+  }catch{$("ci-status").textContent="Workflow data unavailable. Open the repository to check CI.";}
+}
+pipeline();

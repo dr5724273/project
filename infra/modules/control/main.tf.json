@@ -298,10 +298,16 @@
           "arn:aws:ec2:*:*:volume/*"
         ],
         "condition": {
-          "string_equals": {
-            "key": "aws:ResourceTag/CloudRescueDemo",
-            "value": "true"
-          }
+          "string_equals": [
+            {
+              "key": "aws:ResourceTag/CloudRescueDemo",
+              "value": "true"
+            },
+            {
+              "key": "aws:ResourceTag/Project",
+              "value": "CloudRescue"
+            }
+          ]
         }
       }
     }

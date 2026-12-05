@@ -1,0 +1,24 @@
+{
+  "mode": "isolated local CPU experiment",
+  "trigger": "16 queued requests exceed the demo scale-out threshold of 8",
+  "cpu_count": 9,
+  "observations": [
+    {
+      "workers": 1,
+      "requests": 16,
+      "wall_seconds": 0.2845231059999378,
+      "throughput_per_second": 56.234448670764536,
+      "equivalent_busy_cores": 0.9604404677068996,
+      "digest_set": "f97a1d58717cbb2b920a93d2672f07730fe298f41d70dadc775c4f96d5157bb5"
+    },
+    {
+      "workers": 2,
+      "requests": 16,
+      "wall_seconds": 0.14799616200002674,
+      "throughput_per_second": 108.1109116870011,
+      "equivalent_busy_cores": 1.85473588835331,
+      "digest_set": "f97a1d58717cbb2b920a93d2672f07730fe298f41d70dadc775c4f96d5157bb5"
+    }
+  ],
+  "outputs_match": true
+}

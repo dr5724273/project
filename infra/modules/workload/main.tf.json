@@ -400,6 +400,9 @@
     },
     "health_url": {
       "value": "https://${aws_lb.demo.dns_name}/health"
+    },
+    "target_group_arn": {
+      "value": "${aws_lb_target_group.demo.arn}"
     }
   }
 }

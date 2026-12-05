@@ -1,7 +1,9 @@
 """Read-only AWS views. Credentials come from the SDK provider chain."""
 import os
 from datetime import datetime, timedelta, timezone
-from itertools import islice
+from collections import defaultdict
+from decimal import Decimal
+from statistics import mean
 
 TAG = {"Name":"tag:CloudRescueDemo","Values":["true"]}
 METRICS = {
@@ -39,7 +41,12 @@ class Observer:
         ec2 = self.session.client("ec2")
         instances = [i for page in ec2.get_paginator("describe_instances").paginate(Filters=[TAG])
                      for r in page["Reservations"] for i in r["Instances"]]
-        return [{"id":i["InstanceId"],"type":i["InstanceType"],"state":i["State"]["Name"],
+        statuses={}
+        for offset in range(0,len(instances),100):
+            ids=[i["InstanceId"] for i in instances[offset:offset+100]]
+            for item in ec2.describe_instance_status(InstanceIds=ids,IncludeAllInstances=True)["InstanceStatuses"]:
+                statuses[item["InstanceId"]]={"system_check":item.get("SystemStatus",{}).get("Status"),"instance_check":item.get("InstanceStatus",{}).get("Status")}
+        return [{**statuses.get(i["InstanceId"],{}),"id":i["InstanceId"],"type":i["InstanceType"],"state":i["State"]["Name"],
                  "az":i["Placement"]["AvailabilityZone"]} for i in instances]
 
     def ecs(self):
@@ -59,7 +66,7 @@ class Observer:
                 if not v["Encrypted"]:
                     findings.append({"rule":"unencrypted-volume","resource":v["VolumeId"]})
                 if v["State"]=="available":
-                    findings.append({"rule":"unattached-volume","resource":v["VolumeId"],"gib":v["Size"]})
+                    findings.append({"rule":"unattached-volume","resource":v["VolumeId"],"gib":v["Size"],"volume_type":v["VolumeType"]})
         for page in ec2.get_paginator("describe_security_groups").paginate(Filters=[TAG]):
             for sg in page["SecurityGroups"]:
                 for rule in sg["IpPermissions"]:
@@ -92,7 +99,12 @@ class Observer:
             if not page.get("NextPageToken"):
                 break
             args["NextPageToken"]=page["NextPageToken"]
-        return {"scope":"whole billing account, subject to IAM","through_exclusive":str(end),
+        months=defaultdict(lambda:defaultdict(Decimal))
+        for row in pages:
+            for group in row.get("Groups",[]):
+                money=group["Metrics"]["UnblendedCost"]
+                months[row["TimePeriod"]["Start"][:7]][money["Unit"]]+=Decimal(money["Amount"])
+        return {"month_subtotals_in_selected_window":dict(months),"scope":"whole billing account, subject to IAM","through_exclusive":str(end),
                 "notice":"Billing data can lag and estimated entries can change.","days":pages}
 
     def alarms(self):
@@ -105,3 +117,55 @@ class Observer:
             return {"available":False,"reason":"Log group unconfigured"}
         return self.session.client("logs").filter_log_events(logGroupName=group,limit=100,
             startTime=int((datetime.now(timezone.utc)-timedelta(hours=1)).timestamp()*1000))["events"]
+
+    def budgets(self):
+        account=self.session.client("sts").get_caller_identity()["Account"]
+        api=self.session.client("budgets",region_name="us-east-1")
+        rows=[]
+        for page in api.get_paginator("describe_budgets").paginate(AccountId=account):
+            for b in page["Budgets"]:
+                limit=b.get("BudgetLimit",{})
+                actual=b.get("CalculatedSpend",{}).get("ActualSpend",{})
+                pct=None
+                if limit.get("Unit")==actual.get("Unit") and float(limit.get("Amount",0))>0:
+                    pct=round(100*float(actual["Amount"])/float(limit["Amount"]),2)
+                rows.append({"name":b["BudgetName"],"limit":limit,"observed":actual,"percent":pct})
+        return rows
+
+    def incidents(self):
+        table=os.getenv("INCIDENT_TABLE")
+        if not table:
+            return {"available":False,"reason":"Demo incident table unconfigured"}
+        return self.session.resource("dynamodb").Table(table).scan(Limit=100)["Items"]
+
+    def notifications(self):
+        events=self.incidents()
+        if not isinstance(events,list):
+            return events
+        return [{"incident_id":e["id"],"status":e.get("notification"),"signal":e.get("signal")} for e in events]
+
+    def load_balancer(self):
+        arn=os.getenv("DEMO_TARGET_GROUP")
+        if not arn:
+            return {"available":False,"reason":"Demo target group unconfigured"}
+        return self.session.client("elbv2").describe_target_health(TargetGroupArn=arn)["TargetHealthDescriptions"]
+
+    def recommendations(self):
+        end=datetime.now(timezone.utc)
+        items=[]
+        for i in self.inventory()[:20]:
+            if i["state"]!="running":
+                continue
+            points=self.session.client("cloudwatch").get_metric_statistics(
+                Namespace="AWS/EC2",MetricName="CPUUtilization",Dimensions=[{"Name":"InstanceId","Value":i["id"]}],
+                StartTime=end-timedelta(days=7),EndTime=end,Period=3600,Statistics=["Average","Maximum"])["Datapoints"]
+            if len(points)>=144 and mean(p["Average"] for p in points)<5 and max(p["Maximum"] for p in points)<25:
+                items.append({"resource":i["id"],"action":"Review memory and peaks before rightsizing",
+                              "coverage_hours":len(points),"mean_cpu":round(mean(p["Average"] for p in points),2)})
+        rate=os.getenv("GP3_USD_PER_GIB_MONTH")
+        for item in self.security()["findings"]:
+            if item["rule"]=="unattached-volume":
+                items.append({"resource":item["resource"],"action":"Review unattached volume ownership and retention",
+                              "potential_monthly_storage_savings_usd":round(item["gib"]*float(rate),2) if rate is not None and item["volume_type"]=="gp3" else None,
+                              "assumption":"Uses operator-supplied regional gp3 rate when supplied. Excludes IOPS and throughput."})
+        return {"coverage":"up to 20 tagged instances","recommendations":items}
