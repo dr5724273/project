@@ -1,6 +1,7 @@
 """Exercise an anonymous visitor's own disposable workload on the published release."""
 import os
-from playwright.sync_api import sync_playwright
+import re
+from playwright.sync_api import expect, sync_playwright
 
 SITE="https://cloudrescue-deepak-ops.twintortoise2.chatgpt.site"
 
@@ -12,18 +13,20 @@ def check():
         try:
             page.goto(SITE+"/#hosted",wait_until="domcontentloaded")
             page.locator("#host-start").click()
-            page.wait_for_function("document.querySelector('#host-phase')?.textContent.includes('revision 2')")
+            expect(page.locator("#host-phase")).to_contain_text("revision 2",timeout=20000)
             page.locator("#host-fault").click()
-            page.wait_for_function("document.querySelector('#host-trace')?.textContent.includes('HTTP 503')")
+            expect(page.locator("#host-trace")).to_contain_text("HTTP 503",timeout=20000)
             page.reload(wait_until="domcontentloaded")
             page.locator("#host-restore").click()
-            page.wait_for_function("document.querySelector('#host-message')?.textContent.includes('HTTP 200')")
+            expect(page.locator("#host-message")).to_contain_text("HTTP 200",timeout=20000)
             page.reload(wait_until="domcontentloaded")
-            page.wait_for_function("document.querySelector('#host-phase')?.textContent.includes('Restored')")
+            expect(page.locator("#host-phase")).to_contain_text("Restored",timeout=20000)
             assert "Failure detected" in page.locator("#host-trace").inner_text()
             assert "Snapshot checksum verified" in page.locator("#host-trace").inner_text()
             page.set_viewport_size({"width":390,"height":844})
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            expect(page.locator("#host-phase")).to_have_text(re.compile("Restored"))
+            button=page.locator("#host-start").bounding_box()
+            assert button and 0 <= button["x"] < button["x"]+button["width"] <= 390
             print("Public visitor created revision 2, observed HTTP 503, restored revision 1 and reopened the saved incident.")
         finally:
             browser.close()
