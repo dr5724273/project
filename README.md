@@ -2,16 +2,17 @@
 
 A reliability engineering portfolio by Deepak Rajput. The public console measures its own endpoint, reads GitHub service health, shows real CI runs and lets visitors interrupt and restore an isolated worker. The Python laboratory and optional AWS control plane run independently of the visitor’s browser.
 
-[Open the free public console](https://raw.githack.com/dr5724273/project/cloudrescue/public/index.html) · [CI and smoke tests](https://github.com/dr5724273/project/actions?query=branch%3Acloudrescue) · [Recorded recovery results](public/evidence.json)
+[Open the free public console](https://cloudrescue-deepak-ops.twintortoise2.chatgpt.site/#hosted) · [CI and smoke tests](https://github.com/dr5724273/project/actions?query=branch%3Acloudrescue) · [Recorded recovery results](public/evidence.json)
 
 ![CloudRescue monitoring console in Chromium](docs/dashboard.png)
 
 ## Try the demo in 60 seconds
 
-1. Click **Run health check**. The response time includes the browser, network and hosting edge. The chart starts with the first observation.
-2. Click **Run restore drill**. A Web Worker commits revision 1, takes a snapshot, accepts revision 2, and is deliberately terminated.
-3. Open its trace. A missed heartbeat triggers a replacement worker. SHA-256 verification precedes restoring revision 1. The trace reports detection time, time to recovery, and the deliberately lost revision.
-4. Filter **Python lab** to see three runs from a real Linux CI runner. Each started an isolated HTTP process and probed it before and after injecting a fault.
+1. In **Recover a hosted workload**, click **Start workload**, **Interrupt workload**, and **Restore backup**. The live server serves revision 2, goes down with HTTP 503, then restores revision 1 after checking the snapshot checksum. Refresh to reopen your latest incident. The browser holds the private session token and the service retains the incident for seven days.
+2. Click **Run health check**. The response time includes the browser, network and hosting edge. The chart starts with the first observation.
+3. Click **Run restore drill**. A Web Worker commits revision 1, takes a snapshot, accepts revision 2, and is deliberately terminated.
+4. Open its trace. A missed heartbeat triggers a replacement worker. SHA-256 verification precedes restoring revision 1. The trace reports detection time, time to recovery, and the deliberately lost revision.
+5. Filter **Python lab** to see three runs from a real Linux CI runner. Each started an isolated HTTP process and probed it before and after injecting a fault.
 
 ## What runs where
 

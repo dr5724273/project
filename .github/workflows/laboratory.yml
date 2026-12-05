@@ -24,7 +24,7 @@ jobs:
       - run: python scripts/scale_drill.py
       - run: python -m pip install -r requirements.txt httpx playwright
       - run: python -m unittest discover -s tests -v
-      - run: node scripts/build-edge.mjs && node --test tests/edge.test.mjs
+      - run: node scripts/build-edge.mjs && node --test tests/*.test.mjs
       - run: python scripts/evidence.py
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/browser_test.py
@@ -43,3 +43,6 @@ jobs:
           root="https://rawcdn.githack.com/dr5724273/project/$REVISION/public"
           curl --retry 4 --retry-all-errors --fail --silent --show-error "$root/heartbeat.json" | python -c "import json,sys; assert json.load(sys.stdin)['service']=='cloudrescue'"
           curl --retry 4 --retry-all-errors --fail --silent --show-error "$root/index.html" | python -c "import sys; assert 'Operations overview' in sys.stdin.read()"
+      - name: Verify the live hosted recovery drill
+        if: github.event_name == 'push'
+        run: python scripts/live_smoke.py

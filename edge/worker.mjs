@@ -18,8 +18,9 @@ export async function monitor(fetcher=fetch){
 }
 
 export default {
-  async fetch(request){
+  async fetch(request,env){
     const path=new URL(request.url).pathname;
+    if(path.startsWith("/api/lab/")) return hostedLab(request,env);
     const headers={"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",
         "Content-Security-Policy":"default-src 'self'; connect-src 'self' https://www.githubstatus.com https://api.github.com; worker-src 'self' blob:; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'",
         "Cache-Control":"no-store"};
